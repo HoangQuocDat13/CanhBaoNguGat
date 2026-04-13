@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cảnh báo ngủ gật</title>
+
+    <style>
+        :root {
+            --green: #28a745;
+            --red: #dc3545;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f4f6f8;
+            color: #333;
+        }
+
+        .topbar {
+            height: 50px;
+            background: #ffffff;
+            border-bottom: 1px solid #ddd;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            padding: 0 20px;
+        }
+
+        .main {
+            display: flex;
+            height: calc(100vh - 50px);
+        }
+
+        .camera {
+            flex: 1;
+            padding: 10px;
+            position: relative;
+        }
+
+        .camera img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            border-radius: 10px;
+            border: 1px solid #ccc;
+        }
+
+        /* Lớp phủ cảnh báo chớp đỏ trên Camera */
+        #alert-overlay {
+            display: none;
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            right: 10px;
+            bottom: 10px;
+            background: rgba(220, 53, 69, 0.3);
+            border: 5px solid var(--red);
+            border-radius: 10px;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        #alert-overlay.show {
+            display: block;
+            animation: blinkBg 0.5s infinite;
+        }
+
+        @keyframes blinkBg {
+            0% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.3;
+            }
+
+            100% {
+                opacity: 1;
+            }
+        }
+
+        .side {
+            width: 260px;
+            background: #ffffff;
+            border-left: 1px solid #ddd;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        button {
+            padding: 12px;
+            font-size: 16px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .btn-on {
+            background: var(--green);
+            color: white;
+        }
+
+        .btn-off {
+            background: #ccc;
+        }
+
+        /* --- STYLE CHO TRẠNG THÁI CẢNH BÁO --- */
+        .status-box {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 5px;
+            font-weight: bold;
+        }
+
+        .sbar-dot {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #ccc;
+            /* Tắt mặc định */
+        }
+
+        .sbar-dot.dot-active {
+            background: var(--green);
+        }
+
+        .sbar-dot.dot-alert {
+            background: var(--red);
+            animation: blinkDot 0.5s infinite;
+        }
+
+        @keyframes blinkDot {
+            0% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0;
+            }
+
+            100% {
+                opacity: 1;
+            }
+        }
+
+        .log {
+            flex: 1;
+            overflow-y: auto;
+            font-size: 13px;
+        }
+
+        .log-item {
+            padding: 6px;
+            border-bottom: 1px solid #eee;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="topbar">
+        <div id="clock">00:00:00</div>
+    </div>
+
+    <div class="main">
+
+        <div class="camera">
+            <img src="/video_feed">
+            <div id="alert-overlay"></div>
+        </div>
+
+        <div class="side">
+
+            <button id="btn" class="btn-off" onclick="toggleSystem()">BẬT HỆ THỐNG</button>
+
+            <div>
+                <strong>Trạng thái:</strong>
+                <div class="status-box">
+                    <div id="dot-alert" class="sbar-dot"></div>
+                    <div id="txt-alert">TẮT</div>
+                </div>
+            </div>
+
+            <div>
+                <strong>Nhật ký:</strong>
+                <div class="log" id="log"></div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        let active = false;
+        let audioCtx = null;
+        let wasAlering = false;
+
+        // CLOCK
+        setInterval(() => {
+            document.getElementById("clock").innerText =
+                new Date().toTimeString().slice(0, 8);
+        }, 1000);
+
+        // AUDIO
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        function playAlarm() {
+            initAudio();
+
+            let osc = audioCtx.createOscillator();
+            let gain = audioCtx.createGain();
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            osc.type = "square";
+            osc.frequency.value = 800;
+
+            gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.5);
+        }
+
+        // TOGGLE
+        function toggleSystem() {
+            initAudio();
+
+            fetch('/api/toggle', { method: 'POST' })
+                .then(r => r.json())
+                .then(d => {
+                    active = d.active;
+                    updateUI();
+                    addLog(active ? "Bật hệ thống" : "Tắt hệ thống", "normal");
+                });
+        }
+
+        function updateUI() {
+            let btn = document.getElementById("btn");
+            let dotAlert = document.getElementById('dot-alert');
+            let txtAlert = document.getElementById('txt-alert');
+
+            if (active) {
+                btn.className = "btn-on";
+                btn.innerText = "TẮT HỆ THỐNG";
+                if (!wasAlering) {
+                    dotAlert.className = 'sbar-dot dot-active';
+                    txtAlert.textContent = "ĐANG CHẠY";
+                }
+            } else {
+                btn.className = "btn-off";
+                btn.innerText = "BẬT HỆ THỐNG";
+                dotAlert.className = 'sbar-dot';
+                txtAlert.textContent = "TẮT";
+                txtAlert.style.color = '';
+            }
+        }
+
+        // LOG (Thêm màu sắc cảnh báo)
+        function addLog(text, type) {
+            let log = document.getElementById("log");
+            let time = new Date().toTimeString().slice(0, 8);
+
+            let div = document.createElement("div");
+            div.className = "log-item";
+
+            if (type === 'alert') div.style.color = 'var(--red)';
+            if (type === 'ok') div.style.color = 'var(--green)';
+
+            div.innerText = "[" + time + "] " + text;
+            log.prepend(div);
+        }
+
+        // 🔥 POLLING SERVER
+        setInterval(() => {
+            fetch('/api/status')
+                .then(r => r.json())
+                .then(s => {
+                    active = s.active;
+                    updateUI();
+
+                    if (!active) return; // Không xử lý cảnh báo nếu hệ thống đang tắt
+
+                    // Alert Logic
+                    var dotAlert = document.getElementById('dot-alert');
+                    var txtAlert = document.getElementById('txt-alert');
+                    var overlay = document.getElementById('alert-overlay');
+
+                    if (s.alerting) {
+                        dotAlert.className = 'sbar-dot dot-alert';
+                        txtAlert.textContent = '⚠ NGỦ GẬT!';
+                        txtAlert.style.color = 'var(--red)';
+                        overlay.classList.add('show');
+
+                        if (!wasAlering) {
+                            playAlarm();
+                            addLog('⚠ CẢNH BÁO NGỦ GẬT phát hiện!', 'alert');
+                        }
+                        wasAlering = true;
+
+                        // Lặp lại tiếng còi mỗi 1.2s
+                        if (!wasAlering || (Date.now() % 1200 < 210)) playAlarm();
+
+                    } else {
+                        dotAlert.className = 'sbar-dot dot-active';
+                        txtAlert.textContent = 'BÌNH THƯỜNG';
+                        txtAlert.style.color = '';
+                        overlay.classList.remove('show');
+
+                        if (wasAlering) {
+                            addLog('Tài xế tỉnh dậy', 'ok');
+                        }
+                        wasAlering = false;
+                    }
+                });
+        }, 500);
+
+    </script>
+
+</body>
+
+</html>

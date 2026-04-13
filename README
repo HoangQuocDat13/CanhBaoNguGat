@@ -1,0 +1,40 @@
+# DrowsyGuard — Hệ thống cảnh báo ngủ gật AI
+
+## Cài đặt
+
+```bash
+pip install flask opencv-python mediapipe numpy
+```
+
+## Chạy
+
+```bash
+python app.py
+```
+
+Mở trình duyệt: http://127.0.0.1:5000
+
+## Cấu trúc dự án
+
+```
+drowsy_system/
+├── app.py
+├── requirements.txt
+└── templates/
+    └── index.html
+```
+
+## Thuật toán AI
+
+1. **MediaPipe Face Mesh** — Deep Learning model phát hiện 468 landmark khuôn mặt
+2. **EAR (Eye Aspect Ratio)** — Tính tỷ lệ độ mở mắt từ 6 landmark mỗi mắt
+   - EAR ≥ 0.21 → Mắt mở bình thường
+   - EAR < 0.21 → Mắt nhắm → bắt đầu đếm thời gian
+3. **Temporal Smoothing** — Lấy trung bình 3 frame liên tiếp để lọc nhiễu
+4. **Ngưỡng thời gian** — Nhắm mắt liên tục ≥ 3 giây → CẢNH BÁO
+
+## Lưu ý
+
+- Cần webcam
+- Ánh sáng đủ để camera nhận diện khuôn mặt
+- Nhấn nút ⏻ để bật/tắt hệ thống
